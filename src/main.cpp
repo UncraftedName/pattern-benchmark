@@ -7,27 +7,10 @@
 #include <random>
 #include <algorithm>
 
-using duration_type = std::chrono::microseconds;
-
-struct PerfResult {
-    std::string searcherName;
-
-    struct {
-        duration_type preprocessHaystack;
-        duration_type preprocessPattern;
-        duration_type findPattern;
-    } durations;
-};
-
-struct PatternPerfResults {
-    std::string_view patternString;
-    std::vector<PerfResult> perfs;
-};
-
-struct HaystackBuilder {
+struct RandomHaystackBuilder {
     std::vector<uint8_t> haystack;
 
-    HaystackBuilder(size_t size, uint32_t seed) : haystack(size)
+    RandomHaystackBuilder(size_t size, uint32_t seed) : haystack(size)
     {
         std::ranlux24 rng{seed};
         std::ranges::generate(haystack, [&]() { return static_cast<uint8_t>(rng()); });
@@ -60,63 +43,84 @@ struct HaystackBuilder {
     }
 };
 
-int main()
+// each searcher will run against a particular haystack/pattern pair
+struct TestScenarioSinglePattern {
+    std::string patternString;
+    std::string patternDesc;
+    Pattern pattern;
+    std::vector<uint8_t> haystack;
+    std::string haystackDesc;
+    size_t expectedMatchIndex;
+};
+
+struct ScenarioBuilder {
+    static TestScenarioSinglePattern BuildScenarioRandomHaystack(std::string patternString, size_t haystackSize)
+    {
+        TestScenarioSinglePattern ret{
+            .patternString = patternString,
+            .pattern = Pattern::FromString(patternString).value(),
+        };
+        RandomHaystackBuilder hsb{haystackSize, 0};
+        hsb.RemoveMatches(ret.pattern);
+        ret.expectedMatchIndex = haystackSize - ret.pattern.size * 3;
+        hsb.ForceMatchAt(ret.pattern, ret.expectedMatchIndex);
+        ret.haystack = std::move(hsb.haystack);
+        ret.haystackDesc = "Random";
+        return ret;
+    }
+};
+
+int main(int argc, char** argv)
 {
+    using duration_type = std::chrono::microseconds;
+    using clock = std::chrono::high_resolution_clock;
+
     size_t haystackSize = 10000000;
 
-    std::array<PatternPerfResults, 1> allPatternResults = {
+    std::vector<TestScenarioSinglePattern> singlePatternScenarios;
+
+    const char* randomHaystackPatterns[] = {
         "56 8B F1 8B 86 ?? ?? ?? ?? 3B 44 24 08 8D",
+        "55 8B EC 53 8B 5D ?? 56 57 8B F9 39 9F ?? ?? ?? ?? 74 ?? 8B ?? ?? ?? ?? ?? 8D",
     };
 
-    for (auto& patternResults : allPatternResults) {
+    for (size_t i = 0; i < sizeof(randomHaystackPatterns) / sizeof(randomHaystackPatterns[0]); i++) {
+        singlePatternScenarios.push_back(
+            ScenarioBuilder::BuildScenarioRandomHaystack(randomHaystackPatterns[i], haystackSize));
+    }
 
-        std::cout << "Pattern: \"" << patternResults.patternString << "\"\n\n";
+    for (auto& scenario : singlePatternScenarios) {
 
-        auto parsedPattern = Pattern::FromString(patternResults.patternString);
-        assert(parsedPattern.has_value());
-        Pattern pattern = *parsedPattern;
-
-        HaystackBuilder hb{haystackSize, 0};
-        hb.RemoveMatches(pattern);
-        size_t forcedMatchIdx = haystackSize - pattern.size * 3;
-        hb.ForceMatchAt(pattern, forcedMatchIdx);
-
-        std::vector<uint8_t> haystack = std::move(hb.haystack);
+        std::cout << "Pattern: \"" << scenario.patternString << "\"\n\n";
 
         for (PatternSearcher* searcher : PatternSearcher::registeredSearcher) {
 
-            PerfResult perf{};
-            perf.searcherName = searcher->Name();
-            std::cout << "Running searcher: \"" << perf.searcherName << "\"\n";
+            std::cout << "Running searcher: \"" << searcher->Name() << "\"\n";
 
             {
-                auto pre = std::chrono::steady_clock::now();
-                searcher->PreProcessHaystack(haystack);
-                auto post = std::chrono::steady_clock::now();
-                perf.durations.preprocessHaystack = std::chrono::duration_cast<duration_type>(post - pre);
+                auto pre = clock::now();
+                searcher->PreProcessHaystack(scenario.haystack);
+                auto post = clock::now();
+                std::cout << "Pre-process haystack: " << std::chrono::duration_cast<duration_type>(post - pre) << "\n";
             }
 
             {
-                auto pre = std::chrono::steady_clock::now();
-                searcher->PreProcessPattern(pattern);
-                auto post = std::chrono::steady_clock::now();
-                perf.durations.preprocessPattern = std::chrono::duration_cast<duration_type>(post - pre);
+                auto pre = clock::now();
+                searcher->PreProcessPattern(scenario.pattern);
+                auto post = clock::now();
+                std::cout << "Pre-process pattern: " << std::chrono::duration_cast<duration_type>(post - pre) << "\n";
             }
 
             {
-                auto pre = std::chrono::steady_clock::now();
-                auto matchIdx = searcher->FindPattern(pattern, haystack);
-                auto post = std::chrono::steady_clock::now();
-                assert(matchIdx == forcedMatchIdx);
-                perf.durations.findPattern = std::chrono::duration_cast<duration_type>(post - pre);
+                auto pre = clock::now();
+                auto matchIdx = searcher->FindPattern(scenario.pattern, scenario.haystack);
+                auto post = clock::now();
+                assert(matchIdx == scenario.expectedMatchIndex);
+                std::cout << "Find pattern: " << std::chrono::duration_cast<duration_type>(post - pre) << "\n";
             }
-
-            std::cout << "Pre-process haystack: " << perf.durations.preprocessHaystack << "\n";
-            std::cout << "Pre-process pattern: " << perf.durations.preprocessPattern << "\n";
-            std::cout << "Find pattern: " << perf.durations.findPattern << "\n";
-
-            patternResults.perfs.push_back(std::move(perf));
         }
+
+        std::cout << "\n";
     }
 
     return 0;
