@@ -21,23 +21,53 @@ struct Pattern {
     static std::optional<Pattern> FromString(std::string_view sv);
 };
 
-class PatternMatcher {
-    Pattern pattern;
+/*
+* A base class for all pattern searchers. For each subclass, create a single instance of it. That
+* instance will each function called in it in order.
+*/
+class PatternSearcher {
 
-    PatternMatcher(Pattern pattern) : pattern{std::move(pattern)} {}
+protected:
+    PatternSearcher()
+    {
+        registeredSearcher.push_back(this);
+    }
 
-    // the name of this matcher
+public:
+    inline static std::vector<PatternSearcher*> registeredSearcher;
+
+    // the name of this searcher
     virtual std::string Name() = 0;
 
     /*
     * When parsing many patterns, we may do a pass over the haystack to collect info that may
     * speed up the processing of future patterns. This should not use the pattern in any way.
     */
-    virtual void PreProcessHaystack(std::span<const uint8_t> haystack) = 0;
+    virtual void PreProcessHaystack(std::span<const uint8_t> haystack) {};
 
     // do any other preparations for FindPattern
-    virtual void PreProcessPattern() = 0;
+    virtual void PreProcessPattern(const Pattern& pattern) {};
 
     // searches for the pattern in the haystack, returning the found offset or nullopt if the pattern was not found
-    virtual std::optional<size_t> FindPattern(std::span<const uint8_t> haystack) = 0;
+    virtual std::optional<size_t> FindPattern(const Pattern& pattern, std::span<const uint8_t> haystack) = 0;
+
+    virtual ~PatternSearcher() {}
+};
+
+// any searcher (e.g. a naive one) that doesn't rely on pre-processing, we need this to build a random haystack
+extern PatternSearcher* BasicPatternSearcher;
+
+// tests for a match at a specific location with no other state
+struct NaivePatternMatcher {
+
+    // process 16 byte chunks if SSE2 is enabled, then use ints for 4 byte chunks if level is Words, then process individual bytes
+    enum class Level {
+        Bytes,
+        Words,
+        SSE2,
+    };
+
+    static bool Matches(const Pattern& pattern, std::span<const uint8_t> haystack, Level level);
+
+    static std::string LevelToString(Level level);
 };
