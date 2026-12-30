@@ -15,6 +15,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${BENCH_OUTPUT_BIN_DIR})
 
 set(SRC_FILES
 	"src/main.cpp"
+	"src/pattern_parse.cpp"
 )
 
 add_executable(benchmark ${SRC_FILES})
