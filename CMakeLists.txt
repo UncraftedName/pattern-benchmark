@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 4.2)
 
+include(FetchContent)
+
 project(patterns_bench
 	LANGUAGES CXX
 )
-
-enable_testing()
 
 set(CMAKE_CXX_STANDARD 23)
 
@@ -20,4 +20,18 @@ set(SRC_FILES
 	"src/naive_searcher.cpp"
 )
 
-add_executable(benchmark ${SRC_FILES})
+add_executable(pattern_benchmark ${SRC_FILES})
+
+target_compile_options(pattern_benchmark PRIVATE /W4)
+
+FetchContent_Declare(
+	benchmark
+	GIT_REPOSITORY https://github.com/google/benchmark
+	GIT_TAG a6b4a9f00b36c19af9997d68a1cf6e0b5b3d032c  # v1.10.0
+)
+
+set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+
+FetchContent_MakeAvailable(benchmark)
+  
+target_link_libraries(pattern_benchmark PRIVATE benchmark::benchmark)

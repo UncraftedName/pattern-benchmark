@@ -30,11 +30,11 @@ class PatternSearcher {
 protected:
     PatternSearcher()
     {
-        registeredSearcher.push_back(this);
+        registeredSearchers.push_back(this);
     }
 
 public:
-    inline static std::vector<PatternSearcher*> registeredSearcher;
+    inline static std::vector<PatternSearcher*> registeredSearchers;
 
     // the name of this searcher
     virtual std::string Name() = 0;
@@ -43,13 +43,16 @@ public:
     * When parsing many patterns, we may do a pass over the haystack to collect info that may
     * speed up the processing of future patterns. This should not use the pattern in any way.
     */
-    virtual void PreProcessHaystack(std::span<const uint8_t> haystack) {};
+    virtual void PreProcessHaystack([[maybe_unused]] std::span<const uint8_t> haystack) {};
 
     // do any other preparations for FindPattern
-    virtual void PreProcessPattern(const Pattern& pattern) {};
+    virtual void PreProcessPattern([[maybe_unused]] const Pattern& pattern) {};
 
     // searches for the pattern in the haystack, returning the found offset or nullopt if the pattern was not found
     virtual std::optional<size_t> FindPattern(const Pattern& pattern, std::span<const uint8_t> haystack) = 0;
+
+    // resets the state of this searcher to before PreProcessHaystack was called
+    virtual void Reset() {}
 
     virtual ~PatternSearcher() {}
 };
