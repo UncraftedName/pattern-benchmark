@@ -2,6 +2,7 @@
 
 #include <format>
 
+// a naive searcher does a naive Matches check for each byte until the pattern is found
 class NaiveSearcher : public PatternSearcher {
 
     using Lvl = NaivePatternMatcher::Level;

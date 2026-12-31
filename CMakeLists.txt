@@ -17,12 +17,17 @@ set(SRC_FILES
 	"src/main.cpp"
 	"src/pattern_parse.cpp"
 	"src/naive_matcher.cpp"
-	"src/naive_searcher.cpp"
+	"src/searchers/naive.cpp"
+	"src/searchers/single_char_anchor.cpp"
 )
 
 add_executable(pattern_benchmark ${SRC_FILES})
 
+target_include_directories(pattern_benchmark PRIVATE "src")
+
 target_compile_options(pattern_benchmark PRIVATE /W4)
+
+target_compile_definitions(pattern_benchmark PRIVATE $<$<CONFIG:Debug>:DEBUG>)
 
 FetchContent_Declare(
 	benchmark

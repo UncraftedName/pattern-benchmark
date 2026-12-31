@@ -15,9 +15,14 @@
 
 static void FlushCache(size_t n = 1024 * 1024 * 128)
 {
+
+#ifndef DEBUG
     std::vector<uint8_t> v(n);
     for (size_t i = 0; i < v.size(); i++)
         v[i]++;
+#else
+    std::ignore = n;
+#endif
 }
 
 struct RandomHaystackBuilder {
@@ -294,7 +299,11 @@ public:
 
 int main(int argc, char** argv)
 {
+#ifdef DEBUG
+    size_t randomHaystackSize = 10000;
+#else
     size_t randomHaystackSize = 10000000;
+#endif
 
     std::vector<TestScenarioSinglePattern> singlePatternScenarios;
 
