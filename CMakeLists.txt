@@ -17,6 +17,7 @@ set(SRC_FILES
 	"src/main.cpp"
 	"src/pattern_parse.cpp"
 	"src/naive_matcher.cpp"
+	"src/searchers/long_anchors.cpp"
 	"src/searchers/naive.cpp"
 	"src/searchers/single_char_anchor.cpp"
 )
