@@ -4,13 +4,14 @@
 #include <format>
 
 // this matcher finds a non-wildcard byte and repeatedly runs std::memchr on it, then runs a naive match
-class SingleCharAnchorMatcher : public PatternSearcher {
+class SingleCharAnchorMatcherMemChr : public PatternSearcher {
 
+protected:
     NaivePatternMatcher::Level naiveMatchLevel;
     size_t anchorIdx = 0;
 
 public:
-    SingleCharAnchorMatcher(NaivePatternMatcher::Level naiveMatchLevel)
+    SingleCharAnchorMatcherMemChr(NaivePatternMatcher::Level naiveMatchLevel)
         : PatternSearcher{}, naiveMatchLevel{naiveMatchLevel}
     {}
 
@@ -49,4 +50,37 @@ public:
     }
 };
 
-static SingleCharAnchorMatcher g_singleCharAnchor{NaivePatternMatcher::Level::Bytes};
+static SingleCharAnchorMatcherMemChr g_singleCharAnchorMemchr{NaivePatternMatcher::Level::Bytes};
+
+// same as above, but uses a naive implementation instead of std::memchr
+class SingleCharAnchorMatcherNaive : public SingleCharAnchorMatcherMemChr {
+    using SingleCharAnchorMatcherMemChr::SingleCharAnchorMatcherMemChr;
+
+public:
+    virtual std::string Name() override
+    {
+        return std::format("Single char anchor (naive) with '{}' matcher ",
+                           NaivePatternMatcher::LevelToString(naiveMatchLevel));
+    }
+
+    virtual std::optional<size_t> FindPattern(const Pattern& pattern, std::span<const uint8_t> haystack) override
+    {
+        assert(pattern.mask[anchorIdx] == 0xff);
+
+        NaivePatternMatcher::Level matchLvl = naiveMatchLevel;
+        uint8_t anchorVal = pattern.bytes[anchorIdx];
+
+        size_t offEnd = haystack.size() - pattern.size + 1;
+        for (size_t anchorOff = anchorIdx; anchorOff < offEnd; anchorOff++) {
+            while (anchorOff < offEnd && haystack[anchorOff] != anchorVal)
+                anchorOff++;
+            if (anchorOff >= offEnd) [[unlikely]]
+                return std::nullopt;
+            if (NaivePatternMatcher::Matches(pattern, haystack.subspan(anchorOff - anchorIdx), matchLvl)) [[unlikely]]
+                return anchorOff - anchorIdx;
+        }
+        return std::nullopt;
+    }
+};
+
+static SingleCharAnchorMatcherNaive g_singleCharAnchorNaive{NaivePatternMatcher::Level::Bytes};
