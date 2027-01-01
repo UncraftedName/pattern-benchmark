@@ -36,7 +36,10 @@ public:
         uint8_t anchorVal = pattern.bytes[anchorIdx];
 
         // new haystack span that we'll shrink as we iterate
-        auto hs = origHaystack.subspan(anchorIdx, origHaystack.size() - pattern.size + 1);
+        auto hs = std::span{
+            origHaystack.begin() + anchorIdx,
+            origHaystack.end() - pattern.size + anchorIdx + 1,
+        };
 
         for (;;) {
             const uint8_t* candidate = static_cast<const uint8_t*>(std::memchr(hs.data(), anchorVal, hs.size()));
