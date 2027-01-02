@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include <assert.h>
+#include <array>
 
 // finds the longest anchor during pre-processing
 class LongestAnchorSearcher : public PatternSearcher {
@@ -134,3 +135,66 @@ public:
 };
 
 static BmhsLongestAnchorSearcher g_BmhsLongestAnchorSearcher{NaivePatternMatcher::Level::Bytes};
+
+// hand-written implementation of Boyer Moore Horspool on the longest anchor
+class BhmsLongestAnchorCustom : public LongestAnchorSearcher {
+protected:
+    using Lvl = NaivePatternMatcher::Level;
+
+    Lvl level;
+    std::array<size_t, 256> skipTable{};
+
+public:
+    BhmsLongestAnchorCustom(Lvl level) : LongestAnchorSearcher{}, level{level} {}
+
+    virtual std::string Name() override
+    {
+        return std::format("Boyer Moore Horspool (longest anchor) written by hand with '{}' matcher",
+                           NaivePatternMatcher::LevelToString(level));
+    }
+
+    virtual void Reset() override
+    {
+        std::ranges::fill(skipTable, 0);
+        LongestAnchorSearcher::Reset();
+    }
+
+    virtual void PreProcessPattern(const Pattern& pattern) override
+    {
+        LongestAnchorSearcher::PreProcessPattern(pattern);
+
+        // the skip table tells us how many bytes we can skip after we see that a candidate doesn't match our pattern
+        std::ranges::fill(skipTable, longestAnchorLen);
+        for (size_t i = 0; i < longestAnchorLen - 1; i++)
+            skipTable[pattern.bytes[longestAnchorStart + i]] = longestAnchorLen - i - 1;
+    }
+
+    virtual std::optional<size_t> FindPattern(const Pattern& pattern, std::span<const uint8_t> haystack) override
+    {
+        Lvl matchLevel = level;
+
+        size_t lastAnchorIdx = longestAnchorStart + longestAnchorLen - 1;
+        size_t off = lastAnchorIdx;
+        size_t offEnd = haystack.size() - pattern.size - lastAnchorIdx + 1;
+
+        while (off < offEnd) {
+
+            bool anchorMatches = true;
+            for (size_t i = 0; i < longestAnchorLen && anchorMatches; i++)
+                if (haystack[off - i] != pattern.bytes[lastAnchorIdx - i]) [[likely]]
+                    anchorMatches = false;
+
+            if (anchorMatches) [[unlikely]] {
+                if (NaivePatternMatcher::Matches(pattern, haystack.subspan(off - lastAnchorIdx), matchLevel))
+                    [[unlikely]] {
+                    return off - lastAnchorIdx;
+                }
+            }
+
+            off += skipTable[haystack[off]];
+        }
+        return std::nullopt;
+    }
+};
+
+static BhmsLongestAnchorCustom g_BmhsLongestAnchorCustomSearcher{NaivePatternMatcher::Level::Bytes};
