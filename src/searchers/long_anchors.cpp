@@ -198,3 +198,42 @@ public:
 };
 
 static BhmsLongestAnchorCustom g_BmhsLongestAnchorCustomSearcher{NaivePatternMatcher::Level::Bytes};
+
+class StringViewLongestAnchorSearcher : public LongestAnchorSearcher {
+protected:
+    NaivePatternMatcher::Level level;
+
+public:
+    StringViewLongestAnchorSearcher(NaivePatternMatcher::Level level) : LongestAnchorSearcher{}, level{level} {}
+
+    virtual std::string Name() override
+    {
+        return std::format("Longest anchor (std::string_view::find) with '{}' matcher",
+                           NaivePatternMatcher::LevelToString(level));
+    }
+
+    virtual std::optional<size_t> FindPattern(const Pattern& pattern, std::span<const uint8_t> origHaystack) override
+    {
+        NaivePatternMatcher::Level matchLevel = level;
+
+        std::string_view needle{(const char*)pattern.bytes.data() + longestAnchorStart, longestAnchorLen};
+
+        std::string_view haystackSv{
+            (const char*)origHaystack.data() + longestAnchorStart,
+            (const char*)origHaystack.data() + origHaystack.size() - pattern.size - longestAnchorStart + 1,
+        };
+
+        size_t off = 0;
+        for (;;) {
+            size_t f = haystackSv.find(needle, off);
+            if (f == std::string_view::npos) [[unlikely]]
+                return std::nullopt;
+            size_t candOff = f - off - longestAnchorStart;
+            if (NaivePatternMatcher::Matches(pattern, origHaystack.subspan(candOff), matchLevel)) [[unlikely]]
+                return candOff;
+            off = candOff + longestAnchorStart + 1;
+        }
+    }
+};
+
+StringViewLongestAnchorSearcher g_stringViewLongestAnchorSearcher{NaivePatternMatcher::Level::Bytes};
